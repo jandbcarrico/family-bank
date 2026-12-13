@@ -1,15 +1,15 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    // ---------- Family Bank ----------
     function fam(fid) { return get(/databases/$(database)/documents/families/$(fid)).data; }
     function isParent(fid) {
       return request.auth != null
         && request.auth.token.email_verified == true
         && request.auth.token.email.lower() in fam(fid).parentEmails;
     }
-
     match /families/{fid} {
-      // Readable only by someone who already knows the family's secret code; nobody can list families.
       allow get: if true;
       allow list: if false;
       allow create: if request.auth != null
@@ -19,18 +19,10 @@ service cloud.firestore {
         && request.resource.data.parentEmails.size() <= 4
         && request.resource.data.parentEmails[0] == request.auth.token.email.lower();
       allow update, delete: if isParent(fid);
-
-      match /tx/{id} {
-        allow read: if true;
-        allow write: if isParent(fid);
-      }
-      match /goals/{id} {
-        allow read: if true;
-        allow write: if isParent(fid);
-      }
+      match /tx/{id} { allow read: if true; allow write: if isParent(fid); }
+      match /goals/{id} { allow read: if true; allow write: if isParent(fid); }
       match /requests/{id} {
         allow read: if true;
-        // Kids can send a request (no sign-in) but it must be a sane, pending request.
         allow create: if exists(/databases/$(database)/documents/families/$(fid))
           && request.resource.data.keys().hasOnly(['kid','kind','amount','note','status','createdAt','code','chore'])
           && request.resource.data.status == 'pending'
@@ -42,13 +34,34 @@ service cloud.firestore {
           && request.resource.data.kid.size() < 40
           && request.resource.data.note is string
           && request.resource.data.note.size() <= 120;
-        // Parents decide; kids can only cancel their own pending request.
         allow update: if isParent(fid)
           || (resource.data.status == 'pending'
               && request.resource.data.status == 'cancelled'
               && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','decidedAt']));
         allow delete: if isParent(fid);
       }
+    }
+
+    // ---------- Meal Planner (only the listed Google accounts can open it) ----------
+    function isMember(pid) {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.lower() in get(/databases/$(database)/documents/planners/$(pid)).data.memberEmails;
+    }
+    match /planners/{pid} {
+      allow get: if isMember(pid);
+      allow list: if false;
+      allow create: if request.auth != null
+        && request.auth.token.email_verified == true
+        && request.resource.data.memberEmails is list
+        && request.resource.data.memberEmails.size() >= 1
+        && request.resource.data.memberEmails.size() <= 8
+        && request.resource.data.memberEmails[0] == request.auth.token.email.lower();
+      allow update: if isMember(pid)
+        && request.resource.data.memberEmails is list
+        && request.resource.data.memberEmails.size() <= 8;
+      allow delete: if isMember(pid);
+      match /{rest=**} { allow read, write: if isMember(pid); }
     }
   }
 }
