@@ -547,8 +547,6 @@ window.FIREBASE_CONFIG = {
       var imp = null;
       if(raw){ try{ imp = JSON.parse(raw); if(!imp || !Array.isArray(imp.tx)) throw 0; }catch(x){ err.textContent='The pasted text isn\'t a valid import file. Paste the whole file.'; return; } }
       var kids = kidNames.map(function(n){return {id:slug(n), name:n}});
-      var idMap = {};
-      if(imp && Array.isArray(imp.kids)) imp.kids.forEach(function(k){ var m = kids.filter(function(x){return x.name.toLowerCase()===String(k.name).toLowerCase()})[0]; if(m) idMap[k.id]=m.id; });
       var emails = [myEmail()], names = [me];
       if(p2e && p2e!==myEmail()){ emails.push(p2e); names.push(p2||'Parent'); }
       go.disabled = true; go.textContent = 'Creating…';
@@ -556,17 +554,7 @@ window.FIREBASE_CONFIG = {
       try{
         await fs.doc('families/'+newFid).set({kids:kids, parentEmails:emails, parentNames:names, createdAt:Date.now()});
         fid = newFid;
-        if(imp){
-          var docs = [];
-          imp.tx.forEach(function(t){ var k = idMap[t.kid] || (kids.some(function(x){return x.id===t.kid}) ? t.kid : null); if(!k) return;
-            docs.push(['tx', t.id || uid(), {kid:k, type:t.type, amount:Math.round(+t.amount)||0, date:t.date, cat:t.cat||'Other', reason:t.reason||'', by:t.by||'', t:t.t||Date.now()}]); });
-          (imp.goals||[]).forEach(function(g){ var k = idMap[g.kid] || g.kid; if(!kids.some(function(x){return x.id===k})) return; docs.push(['goals', g.id || uid(), {kid:k, name:g.name, target:Math.round(+g.target)||0}]); });
-          for(var i=0;i<docs.length;i+=400){
-            var batch = fs.batch();
-            docs.slice(i,i+400).forEach(function(d){ batch.set(col(d[0]).doc(String(d[1])), d[2]); });
-            await batch.commit();
-          }
-        }
+        if(imp) await importData(imp, kids);
         ls('kb.fid', fid); history.replaceState(null,'','#k='+fid);
         ui.loading = true; subscribe();
         setTimeout(function(){ settingsSheet(true); }, 400);
@@ -595,6 +583,46 @@ window.FIREBASE_CONFIG = {
   function parentOpts(){ var n=(fam&&fam.parentNames)||[]; if(ui.who && n.indexOf(ui.who)<0) n=n.concat([ui.who]); return n.map(function(p){return [p,p]}); }
   function setWho(v){ ui.who=v; ui.whoSet=true; ls('kb.who',v); }
 
+  /* Write exported entries and goals into this family. Each keeps its original id, so importing the same file twice changes nothing. */
+  function parseImport(raw){ try{ var imp = JSON.parse(raw); if(!imp || !Array.isArray(imp.tx)) return null; return imp; }catch(x){ return null; } }
+  async function importData(imp, kids){
+    var idMap = {};
+    if(Array.isArray(imp.kids)) imp.kids.forEach(function(k){ var m = kids.filter(function(x){return x.name.toLowerCase()===String(k.name).toLowerCase()})[0]; if(m) idMap[k.id]=m.id; });
+    var docs = [], skipped = 0;
+    imp.tx.forEach(function(t){ var k = idMap[t.kid] || (kids.some(function(x){return x.id===t.kid}) ? t.kid : null); if(!k){ skipped++; return; }
+      docs.push(['tx', t.id || uid(), {kid:k, type:t.type, amount:Math.round(+t.amount)||0, date:t.date, cat:t.cat||'Other', reason:t.reason||'', by:t.by||'', t:t.t||Date.now()}]); });
+    (imp.goals||[]).forEach(function(g){ var k = idMap[g.kid] || g.kid; if(!kids.some(function(x){return x.id===k})){ skipped++; return; } docs.push(['goals', g.id || uid(), {kid:k, name:g.name, target:Math.round(+g.target)||0}]); });
+    for(var i=0;i<docs.length;i+=400){
+      var batch = fs.batch();
+      docs.slice(i,i+400).forEach(function(d){ batch.set(col(d[0]).doc(String(d[1])), d[2]); });
+      await batch.commit();
+    }
+    return {count:docs.length, skipped:skipped};
+  }
+
+  function importSheet(){
+    var inner = '<form id="if" novalidate><p class="hint">Paste the export from the old Family Bank page. Each entry keeps its original date and who entered it, and balances, the swear jar and monthly charts rebuild from them. Pasting the same file again won\'t double anything.</p>' +
+      '<div class="field"><label for="imp-raw">Export to import</label><textarea class="inp" id="imp-raw" rows="7" style="font-family:var(--f-mono);font-size:12px" placeholder=\'{"kids":[…],"tx":[…]}\'></textarea></div>' +
+      '<p class="err" id="imp-err"></p><div class="actions"><button class="btn btn-pri" type="submit" id="imp-go">Import entries</button></div></form>';
+    openSheet('Import history', inner, function(root){
+      root.querySelector('#if').addEventListener('submit', async function(e){
+        e.preventDefault();
+        var err = root.querySelector('#imp-err'), go = root.querySelector('#imp-go');
+        var imp = parseImport(root.querySelector('#imp-raw').value.trim());
+        if(!imp){ err.textContent='That isn\'t a valid export. Paste the whole thing, from the first { to the last }.'; return; }
+        go.disabled = true; go.textContent = 'Importing…';
+        try{
+          var r = await importData(imp, S.kids);
+          closeSheet();
+          toast('Imported ' + r.count + ' entries' + (r.skipped ? ' (' + r.skipped + ' skipped: kid name didn\'t match)' : ''));
+        }catch(x){
+          console.error(x); go.disabled=false; go.textContent='Import entries';
+          err.textContent = x && x.code==='permission-denied' ? 'Only a signed-in parent can import. Sign in with Google and try again.' : 'Couldn\'t import. Check your connection and try again.';
+        }
+      });
+    });
+  }
+
   function settingsSheet(fresh){
     var link = familyLink();
     var inner = (fresh ? '<div class="notice">Your family bank is ready. Send this link to Holden and Easton.</div><br>' : '') +
@@ -602,8 +630,10 @@ window.FIREBASE_CONFIG = {
       '<p class="hint">Anyone with this link can see the balances and send requests. Only signed-in parents can change money. Treat it like a house key: send it only to family.</p>' +
       '<div class="actions"><button class="btn btn-pri" type="button" id="copyl">Copy link</button></div>' +
       '<p class="hint" style="margin-top:14px">On an iPhone: open the link in Safari, tap Share, then Add to Home Screen. It opens like an app.</p>' +
-      '<div class="field"><span class="lbl">Parents who can make changes</span><div class="hint" style="margin:0">' + ((fam&&fam.parentEmails)||[]).map(function(e,i){return esc(((fam.parentNames||[])[i]||'Parent') + ' · ' + e)}).join('<br>') + '</div></div>';
+      '<div class="field"><span class="lbl">Parents who can make changes</span><div class="hint" style="margin:0">' + ((fam&&fam.parentEmails)||[]).map(function(e,i){return esc(((fam.parentNames||[])[i]||'Parent') + ' · ' + e)}).join('<br>') + '</div></div>' +
+      (ui.unlocked && !fresh ? '<div class="field"><span class="lbl">Bring over old entries</span><div class="actions"><button class="btn btn-ghost" type="button" id="impb">Import history…</button></div></div>' : '');
     openSheet(fresh?'All set':'Settings', inner, function(root){
+      var ib = root.querySelector('#impb'); if(ib) ib.onclick = function(){ closeSheet(); importSheet(); };
       root.querySelector('#copyl').onclick = function(){
         var done = function(){ toast('Link copied'); };
         if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(done, function(){ selectText(root.querySelector('#fl')); toast('Press and hold the link to copy it.'); });
