@@ -1,0 +1,789 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Family Bank">
+<meta name="theme-color" content="#1E3A2B">
+<title>Family Bank</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=Figtree:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a family passbook. Two account cards on top, the selected account's balance, goals, monthly chart and ledger below. Parent mode adds a bottom action bar. */
+:root{
+  --paper:#F2F5F0; --surface:#FFFFFF; --sunk:#E8EDE6; --ink:#15211A; --muted:#5D6B62; --line:#D9E0D8;
+  --pos:#1D7C45; --neg:#BE3A2B; --holden:#2C55C4; --easton:#C0631A; --brand:#1E3A2B; --on-brand:#F2F5F0;
+  --alert:#E0A100; --on-alert:#1F1600; --alert-soft:#FFF3CC; --alert-ink:#7A5600;
+  --jar-glass:#DCEBEA; --jar-edge:#7FA3A0; --jar-lid:#5E6B66; --jar-coin:#C99A2E;
+  --f-display:"Unbounded","Arial Black",system-ui,sans-serif;
+  --f-body:"Figtree",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,"SF Mono",Menlo,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){:root{
+  --paper:#0E1411; --surface:#161E19; --sunk:#1C2620; --ink:#E5ECE7; --muted:#93A299; --line:#27322C;
+  --pos:#52C584; --neg:#F27766; --holden:#82A0FF; --easton:#F2A660; --brand:#CFE3D6; --on-brand:#0E1411; --alert:#F2C14E; --on-alert:#1F1600; --alert-soft:#3A3115; --alert-ink:#F5D27A; --jar-glass:#1E3331; --jar-edge:#5F8A86; --jar-lid:#8C9A94; --jar-coin:#E2B64C; color-scheme:dark}}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--paper);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.45;padding-top:env(safe-area-inset-top,0px)}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--paper)}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--kid,var(--brand));outline-offset:2px}
+.wrap{max-width:880px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.num{font-variant-numeric:tabular-nums}
+.pos{color:var(--pos)} .neg{color:var(--neg)}
+.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--paper);border-bottom:1px solid var(--line)}
+.top-in{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-block:12px}
+.brand{display:flex;align-items:center;gap:10px}
+.mark{width:34px;height:34px;border-radius:9px;background:var(--brand);display:grid;place-items:center;flex:none}
+.mark svg{width:20px;height:20px}
+.brand-name{font-family:var(--f-display);font-weight:700;font-size:15px;letter-spacing:-.01em}
+.brand-sub{font-size:12px;color:var(--muted)}
+.chip-btn{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:7px 14px;font-weight:600;font-size:13px;display:inline-flex;align-items:center;gap:6px}
+.chip-btn.on{background:var(--brand);color:var(--on-brand);border-color:var(--brand)}
+.top-act{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.accounts{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding-block:18px 8px}
+.acct{text-align:left;border:1.5px solid var(--line);background:var(--surface);border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:4px;min-width:0;position:relative;overflow:hidden}
+.acct::after{content:"";position:absolute;left:0;top:0;bottom:0;width:0;background:var(--kid);transition:width .2s}
+.acct.sel{border-color:var(--kid)}
+.acct.sel::after{width:5px}
+.acct-name{font-weight:700;font-size:14px;display:flex;align-items:center;gap:7px}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--kid);flex:none}
+.acct-bal{font-family:var(--f-display);font-weight:700;font-size:clamp(20px,5.5vw,28px);letter-spacing:-.02em}
+.acct-meta{font-size:12px;color:var(--muted)}
+.detail{display:flex;flex-direction:column;gap:14px;padding-block:8px 120px}
+.hero{padding:22px 0 6px}
+.eyebrow{font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.big{font-family:var(--f-display);font-weight:700;font-size:clamp(44px,13vw,76px);line-height:1.05;letter-spacing:-.03em;margin-top:4px}
+.big .cents{font-size:.45em;letter-spacing:0;vertical-align:.95em;margin-left:2px}
+.owe{display:inline-block;margin-top:6px;background:color-mix(in srgb,var(--neg) 14%,transparent);color:var(--neg);font-weight:600;font-size:13px;border-radius:999px;padding:3px 10px}
+.strip{display:flex;gap:28px;margin-top:14px;flex-wrap:wrap}
+.strip div{display:flex;flex-direction:column}
+.strip span{font-size:12px;color:var(--muted)}
+.strip b{font-family:var(--f-mono);font-weight:500;font-size:18px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px}
+.panel-h{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:12px}
+.panel-h h2{margin:0;font-size:16px;font-weight:700;text-wrap:balance}
+.link{background:none;border:0;color:var(--kid);font-weight:600;font-size:13px;padding:4px 0}
+.goals{display:grid;gap:14px}
+.goal{display:grid;gap:6px;background:none;border:0;padding:0;text-align:left;width:100%}
+.goal-top{display:flex;justify-content:space-between;gap:10px;font-size:14px}
+.goal-top b{font-weight:600}
+.goal-top span{color:var(--muted);font-family:var(--f-mono);font-size:13px;white-space:nowrap}
+.bar{height:10px;border-radius:999px;background:var(--sunk);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--kid);border-radius:999px}
+.goal-note{font-size:12px;color:var(--muted)}
+.empty{color:var(--muted);font-size:14px}
+.chart-wrap{overflow-x:auto}
+.chart{width:100%;min-width:320px;height:auto;display:block}
+.chart .hit{cursor:pointer}
+.legend{display:flex;gap:16px;font-size:12px;color:var(--muted);margin-top:4px;flex-wrap:wrap}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.breakdown{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+.bd h3{margin:0 0 8px;font-size:13px;font-weight:600;color:var(--muted);display:flex;justify-content:space-between}
+.bd h3 b{font-family:var(--f-mono);font-weight:500}
+.bd-row{display:grid;grid-template-columns:1fr auto;gap:2px 10px;font-size:13px;margin-bottom:8px}
+.bd-row .bar{grid-column:1/-1;height:6px}
+.bd-row span:last-of-type{font-family:var(--f-mono)}
+.net{margin-top:12px;font-size:14px;display:flex;justify-content:space-between;font-weight:600}
+.net b{font-family:var(--f-mono);font-weight:500}
+.ledger-month{margin-top:6px}
+.lm-h{display:flex;justify-content:space-between;font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:10px 0 6px;border-bottom:1.5px solid var(--ink)}
+.lm-h span:last-child{letter-spacing:0;text-transform:none;font-family:var(--f-mono);font-weight:500}
+.row{display:grid;grid-template-columns:62px 1fr auto auto;gap:4px 14px;align-items:baseline;padding:10px 0;border-bottom:1px dashed var(--line);width:100%;background:none;border-left:0;border-right:0;border-top:0;text-align:left}
+button.row:hover{background:var(--sunk)}
+.r-date{font-family:var(--f-mono);font-size:12px;color:var(--muted)}
+.r-desc{min-width:0}
+.r-desc b{font-weight:600;font-size:14px;display:block;overflow-wrap:anywhere}
+.r-desc small{color:var(--muted);font-size:12px}
+.teller{display:inline-block;font-family:var(--f-mono);font-size:10px;border:1px solid var(--line);border-radius:4px;padding:0 4px;margin-left:6px;color:var(--muted);vertical-align:1px}
+.r-amt{font-family:var(--f-mono);font-size:14px;font-weight:500;text-align:right;white-space:nowrap}
+.r-bal{font-family:var(--f-mono);font-size:13px;color:var(--muted);text-align:right;white-space:nowrap;min-width:72px}
+.cols{display:grid;grid-template-columns:62px 1fr auto auto;gap:14px;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;padding-bottom:2px}
+.cols span:nth-child(3),.cols span:nth-child(4){text-align:right}
+.cols span:nth-child(4){min-width:72px}
+@media (max-width:520px){
+  .row{grid-template-columns:1fr auto}
+  .r-date{grid-column:1/-1;order:-1}
+  .r-bal{grid-column:2;font-size:12px;min-width:0}
+  .cols{display:none}
+  .breakdown{grid-template-columns:1fr}
+}
+.empty-state{text-align:center;padding:26px 10px;display:grid;gap:10px;justify-items:center}
+.empty-state p{margin:0;color:var(--muted);max-width:34ch}
+.pbar{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--surface);border-top:1px solid var(--line);padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}
+.pbar-in{display:flex;gap:10px;padding-top:12px}
+.btn{border:0;border-radius:12px;padding:13px 18px;font-weight:700;font-size:15px;flex:1;display:inline-flex;justify-content:center;align-items:center;gap:8px;text-decoration:none}
+.btn-dep{background:var(--pos);color:var(--surface)}
+.btn-sp{background:var(--neg);color:var(--surface)}
+.btn-pri{background:var(--brand);color:var(--on-brand)}
+.btn-ghost{background:var(--sunk);color:var(--ink)}
+.btn-danger{background:transparent;color:var(--neg);border:1.5px solid var(--neg)}
+.btn:disabled{opacity:.5;cursor:default}
+.scrim{position:fixed;inset:0;z-index:20;background:rgba(10,16,12,.55);display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--surface);width:100%;max-width:520px;border-radius:20px 20px 0 0;max-height:92%;overflow:auto;padding:18px max(18px,env(safe-area-inset-left,0px)) calc(18px + env(safe-area-inset-bottom,0px)) max(18px,env(safe-area-inset-right,0px))}
+@media (min-width:600px){.scrim{align-items:center}.sheet{border-radius:20px}}
+.sheet h2{font-family:var(--f-display);font-size:18px;margin:0 0 14px;font-weight:700;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.x{background:none;border:0;font-size:22px;line-height:1;color:var(--muted);padding:4px 8px}
+.field{display:grid;gap:6px;margin-bottom:14px}
+.field>label,.field>.lbl{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.inp{width:100%;font:inherit;font-size:16px;padding:11px 12px;border-radius:10px;border:1.5px solid var(--line);background:var(--paper);color:var(--ink)}
+textarea.inp{font-family:var(--f-mono);font-size:12px;min-height:110px}
+.inp.amount{font-family:var(--f-display);font-size:28px;font-weight:700;padding:10px 12px}
+.seg{display:flex;background:var(--sunk);border-radius:12px;padding:4px;gap:4px}
+.seg button{flex:1;border:0;background:transparent;border-radius:9px;padding:9px;font-weight:600;font-size:14px;white-space:nowrap}
+.seg button.on{background:var(--surface);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.seg button.on.dep{color:var(--pos)} .seg button.on.sp{color:var(--neg)}
+@media (max-width:420px){.seg button{font-size:13px;padding:9px 4px}}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{border:1.5px solid var(--line);background:var(--paper);border-radius:999px;padding:6px 12px;font-size:13px;font-weight:500}
+.chips button.on{border-color:var(--ink);background:var(--ink);color:var(--paper)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.actions{display:flex;gap:10px;margin-top:6px;flex-wrap:wrap}
+.err{color:var(--neg);font-size:13px;min-height:18px;margin:-6px 0 8px}
+.confirm{background:color-mix(in srgb,var(--neg) 10%,transparent);border-radius:12px;padding:12px;margin-top:12px;display:grid;gap:10px;font-size:14px}
+.hint{font-size:13px;color:var(--muted);margin:0 0 14px}
+.jar{margin-top:16px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border:1.5px dashed var(--jar-edge);border-radius:14px;max-width:560px}
+.jar-row{display:flex;align-items:center;gap:12px;min-width:0}
+.jar-ico{width:34px;height:34px;flex:none}
+.jar-txt{display:grid;min-width:0}
+.jar-l{font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.jar-txt b{font-family:var(--f-mono);font-weight:500;font-size:20px}
+.jar-txt small{font-size:12px;color:var(--muted)}
+.jar-acts{display:flex;gap:8px;flex-wrap:wrap}
+.btn-jar{border:0;border-radius:10px;padding:10px 14px;font-weight:700;font-size:14px;background:var(--ink);color:var(--paper)}
+.btn-jar-back{border:1.5px solid var(--pos);border-radius:10px;padding:9px 12px;font-weight:700;font-size:13px;background:transparent;color:var(--pos)}
+.badge{position:absolute;top:10px;right:12px;min-width:22px;height:22px;padding:0 6px;border-radius:999px;background:var(--alert);color:var(--on-alert);font-size:12px;font-weight:700;display:grid;place-items:center}
+.alert{display:inline-flex;align-items:center;gap:4px;margin-top:6px;margin-left:4px;background:var(--alert-soft);color:var(--alert-ink);border:0;font-weight:600;font-size:13px;border-radius:999px;padding:4px 12px}
+.count{font-size:12px;font-weight:700;color:var(--alert-ink);background:var(--alert-soft);border-radius:999px;padding:2px 10px}
+.reqs{display:grid;gap:10px}
+.req{display:flex;gap:12px;justify-content:space-between;align-items:flex-start;padding:12px;border-radius:12px;background:var(--sunk);flex-wrap:wrap}
+.req-open{background:var(--alert-soft)}
+.req-main{min-width:0;flex:1 1 220px}
+.req-main b{font-weight:700;font-size:14px;display:block}
+.req-main p{margin:3px 0 2px;font-size:14px;overflow-wrap:anywhere}
+.req-main small{color:var(--muted);font-size:12px}
+.req-side{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.req-acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.st{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;border-radius:999px;padding:2px 9px;white-space:nowrap}
+.st-wait{background:var(--alert);color:var(--on-alert)}
+.st-ok{background:color-mix(in srgb,var(--pos) 18%,transparent);color:var(--pos)}
+.st-done{background:var(--surface);color:var(--muted)}
+.st-no{background:color-mix(in srgb,var(--neg) 14%,transparent);color:var(--neg)}
+.mini{border:0;border-radius:9px;padding:7px 12px;font-size:13px;font-weight:700}
+.mini-ok{background:var(--pos);color:var(--surface)}
+.mini-no{background:var(--surface);color:var(--ink);border:1px solid var(--line)}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(90px + env(safe-area-inset-bottom,0px));z-index:30;background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:10px;font-size:14px;font-weight:500;max-width:calc(100% - 32px)}
+.setup{max-width:560px;margin:28px auto;display:grid;gap:14px}
+.setup h1{font-family:var(--f-display);font-size:26px;line-height:1.15;margin:0;text-wrap:balance}
+.setup p{margin:0;color:var(--muted)}
+.linkbox{font-family:var(--f-mono);font-size:12px;background:var(--sunk);border-radius:10px;padding:10px 12px;overflow-wrap:anywhere}
+.notice{background:var(--alert-soft);color:var(--alert-ink);border-radius:12px;padding:10px 12px;font-size:14px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="sheet-root"></div>
+<div id="toast" class="toast" hidden></div>
+
+<script>
+/* ===== Paste your Firebase web config here (Firebase console → Project settings → Your apps → Web app → SDK setup and configuration → Config) ===== */
+window.FIREBASE_CONFIG = {
+  apiKey: "AIzaSyBA-PL3jd_eQifvBzHyb_qLwZn4RdrHqbE",
+  authDomain: "carrico-family-bank.firebaseapp.com",
+  projectId: "carrico-family-bank",
+  storageBucket: "carrico-family-bank.firebasestorage.app",
+  messagingSenderId: "26874057786",
+  appId: "1:26874057786:web:73d9bf4d632955f0c7d103"
+};
+/* ================================================================================================================================================ */
+</script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+(function(){
+  "use strict";
+  var DEP_CATS = ['Allowance','Chores','Gift','Earned','Other'];
+  var SP_CATS = ['Food & treats','Games & apps','Clothes & shoes','Fun & outings','Toys & gear','School','Other'];
+  var CHORES = ['Yard work','Dishes','Laundry','Clean my room','Take out trash','Wash the car','Other'];
+  var REQ_KINDS = {use:'Use my money', ask:'Ask for money', chore:'Offer a chore'};
+
+  var S = {kids:[], tx:[], goals:[]};
+  var fam = null, fid = null, fs = null, auth = null;
+  var ui = {kid:null, month:null, unlocked:false, who:'', user:null, reqs:[], loading:true, missing:false, error:null, setupStep:null};
+
+  function ls(k,v){try{ if(v===undefined) return localStorage.getItem(k); if(v===null) localStorage.removeItem(k); else localStorage.setItem(k,v);}catch(e){return null}}
+  function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+  function pad(n){return (n<10?'0':'')+n}
+  function todayStr(){var d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
+  function curMonth(){return todayStr().slice(0,7)}
+  function money(c, sign){var a=Math.abs(c)/100;var s='$'+a.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});if(sign) return (c<0?'−':'+')+s;return (c<0?'−':'')+s}
+  function monthName(k, long){var p=k.split('-');return new Date(+p[0],+p[1]-1,15).toLocaleString('en-US',{month:long?'long':'short'})+(long?' '+p[0]:'')}
+  function shortDate(d){var p=d.split('-');return new Date(+p[0],+p[1]-1,+p[2]).toLocaleString('en-US',{month:'short',day:'numeric'})}
+  function addMonths(k,n){var p=k.split('-');var d=new Date(+p[0],+p[1]-1+n,1);return d.getFullYear()+'-'+pad(d.getMonth()+1)}
+  function signed(t){return (t.type==='deposit'||t.type==='jarout')?t.amount:-t.amount}
+  function isMove(t){return t.type==='jar'||t.type==='jarout'}
+  function jarBalance(id){return S.tx.reduce(function(s,t){ if(t.kid!==id) return s; return t.type==='jar'?s+t.amount:t.type==='jarout'?s-t.amount:s; },0)}
+  function jarCount(id, month){return S.tx.filter(function(t){return t.kid===id && t.type==='jar' && (!month || t.date.slice(0,7)===month)}).length}
+  function kidById(id){return S.kids.filter(function(k){return k.id===id})[0]}
+  function kidTx(id){return S.tx.filter(function(t){return t.kid===id}).sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:(a.t||0)-(b.t||0)})}
+  function balance(id){return kidTx(id).reduce(function(s,t){return s+signed(t)},0)}
+  function uid(n){var a=new Uint8Array(n||8);crypto.getRandomValues(a);return Array.from(a).map(function(b){return ('0'+b.toString(36)).slice(-2)}).join('').slice(0,(n||8)*2)}
+  function kidColor(id){return 'var(--'+id+', var(--brand))'}
+  function slug(s){return String(s).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'kid'}
+  function toast(msg){var el=document.getElementById('toast');el.textContent=msg;el.hidden=false;clearTimeout(toast._t);toast._t=setTimeout(function(){el.hidden=true},3200)}
+  function familyLink(){return location.origin+location.pathname+'#k='+fid}
+  function parseHash(){var o={};location.hash.replace(/^#/,'').split('&').forEach(function(p){var i=p.indexOf('=');if(i>0)o[decodeURIComponent(p.slice(0,i))]=decodeURIComponent(p.slice(i+1));});return o}
+  function col(n){return fs.collection('families/'+fid+'/'+n)}
+
+  async function save(fn, okMsg){
+    try{ await fn(); if(okMsg) toast(okMsg); return true; }
+    catch(e){
+      console.error(e);
+      toast(e && e.code==='permission-denied' ? 'Only a signed-in parent can do that.' : 'Couldn\'t save. Check your connection and try again.');
+      return false;
+    }
+  }
+  function reqsFor(kid){ return ui.reqs.filter(function(r){return r.kid===kid}).sort(function(a,b){return (b.createdAt||0)-(a.createdAt||0)}); }
+  function pendingFor(kid){ return reqsFor(kid).filter(function(r){return r.status==='pending' || r.status==='approved'}); }
+  function setReq(id, patch){ return col('requests').doc(id).update(patch); }
+
+  /* ---------- boot ---------- */
+  function boot(){
+    if(!window.FIREBASE_CONFIG || !window.firebase){ ui.loading=false; ui.error='config'; render(); return; }
+    firebase.initializeApp(window.FIREBASE_CONFIG);
+    auth = firebase.auth(); fs = firebase.firestore();
+    try{ fs.enablePersistence({synchronizeTabs:true}).catch(function(){}); }catch(e){}
+    var h = parseHash();
+    fid = h.k || ls('kb.fid');
+    if(fid){ ls('kb.fid', fid); if(h.k!==fid) history.replaceState(null,'','#k='+fid); }
+    auth.onAuthStateChanged(function(u){ ui.user=u; updateParent(); render(); });
+    if(fid) subscribe(); else { ui.loading=false; render(); }
+  }
+  function subscribe(){
+    var fail = function(e){ console.error(e); ui.loading=false; ui.error='load'; render(); };
+    var slow = setTimeout(function(){ if(ui.loading){ ui.error='slow'; render(); } }, 10000);
+    fs.doc('families/'+fid).onSnapshot(function(d){
+      clearTimeout(slow); ui.loading=false; ui.error=null;
+      if(!d.exists){ ui.missing=true; fam=null; }
+      else { ui.missing=false; fam=d.data(); S.kids=fam.kids||[]; if(!kidById(ui.kid)) ui.kid=(kidById(ls('kb.kid'))||S.kids[0]||{}).id; }
+      updateParent(); render();
+    }, fail);
+    col('tx').onSnapshot(function(s){ S.tx=s.docs.map(function(d){var o=d.data();o.id=d.id;return o}); render(); }, fail);
+    col('goals').onSnapshot(function(s){ S.goals=s.docs.map(function(d){var o=d.data();o.id=d.id;return o}); render(); }, fail);
+    col('requests').onSnapshot(function(s){ ui.reqs=s.docs.map(function(d){var o=d.data();o.id=d.id;return o}); render(); }, fail);
+  }
+  function myEmail(){ return ui.user && ui.user.email ? ui.user.email.toLowerCase() : ''; }
+  function updateParent(){
+    var e = myEmail();
+    var i = fam && fam.parentEmails ? fam.parentEmails.indexOf(e) : -1;
+    ui.unlocked = i>=0;
+    if(ui.unlocked){ var nm=(fam.parentNames||[])[i]||'Parent'; if(!ui.whoSet) ui.who=ls('kb.who')||nm; }
+  }
+  function signIn(){
+    var p = new firebase.auth.GoogleAuthProvider(); p.setCustomParameters({prompt:'select_account'});
+    auth.signInWithPopup(p).catch(function(e){
+      if(e && (e.code==='auth/popup-blocked' || e.code==='auth/operation-not-supported-in-this-environment')) toast('Your browser blocked the sign-in window. Open this page in Safari or Chrome and try again.');
+      else if(e && e.code==='auth/unauthorized-domain') toast('This website isn\'t on Firebase\'s approved list yet. Add it under Authentication → Settings → Authorized domains.');
+      else if(e && e.code!=='auth/popup-closed-by-user' && e.code!=='auth/cancelled-popup-request') toast('Sign-in didn\'t work. Try again.');
+    });
+  }
+
+  /* ---------- render ---------- */
+  function render(){
+    var app = document.getElementById('app');
+    if(ui.error==='config'){ app.innerHTML = header(true) + '<div class="wrap setup"><h1>Almost ready</h1><p>This copy of Family Bank isn\'t connected to its database yet. Paste the Firebase config into index.html, where it says FIREBASE_CONFIG.</p></div>'; bind(); return; }
+    if(!fid){ app.innerHTML = header(true) + setupView(); bind(); bindSetup(); return; }
+    if(ui.loading){ app.innerHTML = header(true) + '<div class="wrap setup"><p>' + (ui.error==='slow' ? 'Still loading. Check your internet connection.' : 'Loading the bank…') + '</p></div>'; bind(); return; }
+    if(ui.error==='load' || ui.missing){ app.innerHTML = header(true) + '<div class="wrap setup"><h1>Can\'t find this bank</h1><p>The family link may be incomplete. Ask a parent to send it again.</p><button class="btn btn-ghost" data-act="forget" style="flex:none">Start over on this device</button></div>'; bind(); return; }
+    var kid = kidById(ui.kid) || S.kids[0];
+    if(!kid){ app.innerHTML = header() + '<div class="wrap setup"><p>No kids set up yet.</p></div>'; bind(); return; }
+    ui.kid = kid.id;
+    var month = ui.month || curMonth();
+    app.innerHTML = header() + accounts() + detail(kid, month) + (ui.unlocked ? pbar() : kbar());
+    bind();
+  }
+
+  function header(bare){
+    var act = '';
+    if(!bare || ui.user){
+      if(ui.unlocked){
+        act = '<button class="chip-btn" data-act="settings">⚙︎ Settings</button><button class="chip-btn on" data-act="signout">' + esc(ui.who||'Parent') + ' · Sign out</button>';
+      } else if(ui.user){
+        act = '<button class="chip-btn" data-act="signout">Sign out</button>';
+      } else if(window.firebase && !ui.error){
+        act = '<button class="chip-btn" data-act="signin">🔒 Parent sign in</button>';
+      }
+    }
+    return '<header class="top"><div class="wrap top-in"><div class="brand"><span class="mark" aria-hidden="true">' +
+      '<svg viewBox="0 0 24 24" fill="none" stroke="var(--on-brand)" stroke-width="2" stroke-linecap="round"><rect x="3" y="7" width="18" height="13" rx="3"/><path d="M8 4h8"/><path d="M12 11v5M10 12.5h3a1 1 0 0 1 0 2h-2a1 1 0 0 0 0 2h3" stroke-width="1.6"/></svg>' +
+      '</span><div><div class="brand-name">Family Bank</div><div class="brand-sub">' + esc(S.kids.map(function(k){return k.name}).join(' & ') || 'Kids\' money') + '</div></div></div>' +
+      '<div class="top-act">' + act + '</div></div></header>';
+  }
+
+  function accounts(){
+    return '<section class="accounts wrap" aria-label="Accounts">' + S.kids.map(function(k){
+      var b = balance(k.id), tx = kidTx(k.id), last = tx[tx.length-1], pc = pendingFor(k.id).length;
+      return '<button class="acct' + (k.id===ui.kid?' sel':'') + '" data-kid="' + esc(k.id) + '" style="--kid:' + kidColor(k.id) + '" aria-pressed="' + (k.id===ui.kid) + '">' +
+        (pc ? '<span class="badge" aria-label="' + pc + ' open requests">' + pc + '</span>' : '') +
+        '<span class="acct-name"><span class="dot"></span>' + esc(k.name) + '</span>' +
+        '<span class="acct-bal num' + (b<0?' neg':'') + '">' + money(b) + '</span>' +
+        '<span class="acct-meta">' + (last ? 'Last entry ' + shortDate(last.date) : 'No entries yet') + (jarBalance(k.id)>0 ? ' · Jar ' + money(jarBalance(k.id)) : '') + '</span></button>';
+    }).join('') + '</section>';
+  }
+
+  function detail(kid, month){
+    var tx = kidTx(kid.id), b = balance(kid.id);
+    var dollars = money(b).split('.');
+    var mIn=0, mOut=0;
+    tx.forEach(function(t){ if(isMove(t)) return; if(t.date.slice(0,7)===curMonth()){ if(t.type==='deposit') mIn+=t.amount; else mOut+=t.amount; }});
+    var p = reqsFor(kid.id).filter(function(r){return r.status==='pending'}).length, a = reqsFor(kid.id).filter(function(r){return r.status==='approved'}).length;
+    var alertTxt = p ? (p + (p===1?' request':' requests') + ' waiting for a parent') : a ? (a + (a===1?' chore':' chores') + ' approved, not paid yet') : '';
+    var html = '<section class="detail wrap" style="--kid:' + kidColor(kid.id) + '">';
+    html += '<div class="hero"><div class="eyebrow">' + esc(kid.name) + '\'s balance</div>' +
+      '<div class="big num' + (b<0?' neg':'') + '">' + dollars[0] + '<span class="cents">.' + dollars[1] + '</span></div>' +
+      (b<0 ? '<div class="owe">Owes ' + money(-b) + ' back</div>' : '') +
+      (alertTxt ? ' <button class="alert" data-act="goreq">🔔 ' + alertTxt + '</button>' : '') +
+      '<div class="strip"><div><span>Earned in ' + monthName(curMonth()) + '</span><b class="pos num">' + money(mIn,true) + '</b></div>' +
+      '<div><span>Spent in ' + monthName(curMonth()) + '</span><b class="neg num">' + (mOut? '−'+money(mOut): '$0.00') + '</b></div></div>' +
+      jarBlock(kid) + '</div>';
+    html += requestsPanel(kid);
+    html += goalsPanel(kid, b);
+    if(tx.length) html += chartPanel(kid, tx, month);
+    html += ledgerPanel(kid, tx);
+    return html + '</section>';
+  }
+
+  function jarBlock(kid){
+    var j = jarBalance(kid.id), n = jarCount(kid.id, curMonth()), all = jarCount(kid.id);
+    var meta = all ? (n + (n===1?' swear':' swears') + ' in ' + monthName(curMonth()) + ' · ' + all + ' total') : 'Clean so far. Nothing in the jar.';
+    var acts = ui.unlocked ? '<div class="jar-acts"><button class="btn-jar" data-act="swear">Swear jar <span class="num">−$1</span></button>' + (j>0 ? '<button class="btn-jar-back" data-act="jarback">Move back to allowance</button>' : '') + '</div>' : '';
+    return '<div class="jar"><div class="jar-row"><svg class="jar-ico" viewBox="0 0 32 32" aria-hidden="true"><rect x="9" y="3" width="14" height="4" rx="1.5" fill="var(--jar-lid)"/><path d="M10 7h12v3c3 1.5 4 4 4 7v8a4 4 0 0 1-4 4H10a4 4 0 0 1-4-4v-8c0-3 1-5.5 4-7z" fill="var(--jar-glass)" stroke="var(--jar-edge)" stroke-width="1.5"/>' +
+      (j>0 ? '<rect x="9" y="' + (j>=500?15:j>=200?19:22) + '" width="14" height="' + (j>=500?11:j>=200?7:4) + '" rx="2" fill="var(--jar-coin)"/>' : '') + '</svg>' +
+      '<div class="jar-txt"><span class="jar-l">Swear jar</span><b class="num">' + money(j) + '</b><small>' + meta + '</small></div></div>' + acts + '</div>';
+  }
+
+  function goalsPanel(kid, b){
+    var goals = S.goals.filter(function(g){return g.kid===kid.id});
+    if(!goals.length && !ui.unlocked) return '';
+    var body = goals.length ? '<div class="goals">' + goals.map(function(g){
+      var have = Math.max(b,0), pct = Math.min(100, Math.round(have/g.target*100)), left = g.target - have;
+      var Tag = ui.unlocked ? 'button' : 'div';
+      return '<' + Tag + ' class="goal"' + (ui.unlocked?' data-goal="'+esc(g.id)+'"':'') + '><div class="goal-top"><b>' + esc(g.name) + '</b><span class="num">' + money(have>g.target?g.target:have) + ' / ' + money(g.target) + '</span></div>' +
+        '<div class="bar" role="progressbar" aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100"><i style="width:' + pct + '%"></i></div>' +
+        '<div class="goal-note">' + (left<=0 ? 'Goal reached. Enough saved to buy it.' : pct + '% there · ' + money(left) + ' to go') + '</div></' + Tag + '>';
+    }).join('') + '</div>' : '<p class="empty">No savings goals yet. Add one so ' + esc(kid.name) + ' can see the progress.</p>';
+    return '<div class="panel"><div class="panel-h"><h2>Saving for</h2>' + (ui.unlocked?'<button class="link" data-act="add-goal">+ Add goal</button>':'') + '</div>' + body + '</div>';
+  }
+
+  function niceStep(max){ if(max<=0) return 5; var raw=max/4, p=Math.pow(10,Math.floor(Math.log10(raw))), n=raw/p; return (n<=1?1:n<=2?2:n<=5?5:10)*p; }
+  function chartPanel(kid, tx, month){
+    var end = curMonth();
+    var months = []; for(var i=5;i>=0;i--) months.push(addMonths(end,-i));
+    var agg = {}; months.forEach(function(m){agg[m]={in:0,out:0,cats:{in:{},out:{}}}});
+    tx.forEach(function(t){if(isMove(t)) return; var m=t.date.slice(0,7); if(!agg[m]) return; var k=t.type==='deposit'?'in':'out'; agg[m][k]+=t.amount; var c=t.cat||'Other'; agg[m].cats[k][c]=(agg[m].cats[k][c]||0)+t.amount;});
+    if(months.indexOf(month)<0) month = end;
+    var max = 0; months.forEach(function(m){max=Math.max(max,agg[m].in,agg[m].out)});
+    var step = niceStep(max/100), top = Math.max(step*2, Math.ceil(max/100/step)*step);
+    var W=600,H=210,L=52,R=8,T=12,B=30, cw=(W-L-R)/months.length, ph=H-T-B;
+    var svg = '<svg class="chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Money in and out by month for ' + esc(kid.name) + '">';
+    for(var v=0; v<=top+1e-9; v+=step){
+      var y = T + ph - (v/top)*ph;
+      svg += '<line x1="' + L + '" x2="' + (W-R) + '" y1="' + y + '" y2="' + y + '" stroke="var(--line)" stroke-width="1"/>';
+      svg += '<text x="' + (L-8) + '" y="' + (y+4) + '" text-anchor="end" font-size="11" fill="var(--muted)" font-family="IBM Plex Mono, monospace">$' + v.toLocaleString('en-US') + '</text>';
+    }
+    months.forEach(function(m,i){
+      var x = L + i*cw, bw = Math.min(22,(cw-14)/2), cx = x + cw/2, hi = agg[m].in/100/top*ph, ho = agg[m].out/100/top*ph;
+      if(m===month) svg += '<rect x="' + (x+3) + '" y="' + T + '" width="' + (cw-6) + '" height="' + (ph+B-4) + '" rx="8" fill="var(--sunk)"/>';
+      svg += '<rect x="' + (cx-bw-2) + '" y="' + (T+ph-hi) + '" width="' + bw + '" height="' + Math.max(hi,0) + '" rx="3" fill="var(--pos)"/>';
+      svg += '<rect x="' + (cx+2) + '" y="' + (T+ph-ho) + '" width="' + bw + '" height="' + Math.max(ho,0) + '" rx="3" fill="var(--neg)"/>';
+      svg += '<text x="' + cx + '" y="' + (H-10) + '" text-anchor="middle" font-size="12" font-weight="' + (m===month?'700':'500') + '" fill="' + (m===month?'var(--ink)':'var(--muted)') + '">' + monthName(m) + '</text>';
+      svg += '<rect class="hit" data-month="' + m + '" x="' + x + '" y="0" width="' + cw + '" height="' + H + '" fill="transparent"><title>' + monthName(m,true) + ': in ' + money(agg[m].in) + ', out ' + money(agg[m].out) + '</title></rect>';
+    });
+    svg += '</svg>';
+    var a = agg[month];
+    function list(k, total){
+      var cats = Object.keys(a.cats[k]).sort(function(x,y){return a.cats[k][y]-a.cats[k][x]});
+      if(!cats.length) return '<p class="empty">Nothing ' + (k==='in'?'earned':'spent') + '.</p>';
+      return cats.map(function(c){var v=a.cats[k][c];return '<div class="bd-row"><span>' + esc(c) + '</span><span class="num">' + money(v) + '</span><div class="bar"><i style="width:' + Math.round(v/total*100) + '%;background:var(--' + (k==='in'?'pos':'neg') + ')"></i></div></div>'}).join('');
+    }
+    var net = a.in - a.out;
+    return '<div class="panel"><div class="panel-h"><h2>Earning &amp; spending by month</h2></div><div class="chart-wrap">' + svg + '</div>' +
+      '<div class="legend"><span><i style="background:var(--pos)"></i>Earned</span><span><i style="background:var(--neg)"></i>Spent</span><span>Tap a month for details</span></div>' +
+      '<div class="breakdown"><div class="bd"><h3>Earned in ' + monthName(month,true) + ' <b class="pos num">' + money(a.in) + '</b></h3>' + list('in', a.in) + '</div>' +
+      '<div class="bd"><h3>Spent in ' + monthName(month,true) + ' <b class="neg num">' + money(a.out) + '</b></h3>' + list('out', a.out) + '</div></div>' +
+      '<div class="net"><span>Net for ' + monthName(month,true) + '</span><b class="num ' + (net<0?'neg':'pos') + '">' + money(net,true) + '</b></div></div>';
+  }
+
+  function ledgerPanel(kid, tx){
+    var head = '<div class="panel-h"><h2>Passbook</h2></div>';
+    if(!tx.length){
+      return '<div class="panel">' + head + '<div class="empty-state"><p>No entries for ' + esc(kid.name) + ' yet.' + (ui.unlocked ? ' Add a deposit to get started.' : ' A parent will add the first entry soon.') + '</p></div></div>';
+    }
+    var run = 0, rows = tx.map(function(t){ run += signed(t); return {t:t, bal:run}; }).reverse();
+    var groups = []; rows.forEach(function(r){ var m=r.t.date.slice(0,7); var g=groups[groups.length-1]; if(!g||g.m!==m){g={m:m,rows:[]};groups.push(g)} g.rows.push(r); });
+    var Tag = ui.unlocked ? 'button' : 'div';
+    return '<div class="panel">' + head + '<div class="cols"><span>Date</span><span>Entry</span><span>Amount</span><span>Balance</span></div>' +
+      groups.map(function(g){
+        var net = g.rows.reduce(function(s,r){return s+signed(r.t)},0);
+        return '<div class="ledger-month"><div class="lm-h"><span>' + monthName(g.m,true) + '</span><span class="num ' + (net<0?'neg':'pos') + '">' + money(net,true) + '</span></div>' +
+          g.rows.map(function(r){ var t=r.t;
+            return '<' + Tag + ' class="row"' + (ui.unlocked?' data-tx="'+esc(t.id)+'"':'') + '><span class="r-date">' + shortDate(t.date) + '</span>' +
+              '<span class="r-desc"><b>' + esc(t.type==='jar' ? 'Into the swear jar' : t.type==='jarout' ? 'Swear jar money back' : (t.reason || t.cat)) + '</b><small>' + esc(isMove(t) ? 'Swear jar' : (t.cat||'')) + (t.by?'<span class="teller" title="Entered by '+esc(t.by)+'">'+esc(t.by.length>2?t.by[0]:t.by)+'</span>':'') + '</small></span>' +
+              '<span class="r-amt num ' + (signed(t)>0?'pos':'neg') + '">' + money(signed(t),true) + '</span>' +
+              '<span class="r-bal num' + (r.bal<0?' neg':'') + '">' + money(r.bal) + '</span></' + Tag + '>';
+          }).join('') + '</div>';
+      }).join('') + '</div>';
+  }
+
+  function reqTitle(r){
+    if(r.kind==='chore') return (r.chore || 'Chore') + ' for ' + money(r.amount);
+    if(r.kind==='ask') return 'Asking for ' + money(r.amount);
+    return 'Wants to spend ' + money(r.amount);
+  }
+  var STATUS = {pending:['Waiting','st-wait'], approved:['Approved · do the chore','st-ok'], done:['Done','st-done'], denied:['Not this time','st-no'], cancelled:['Cancelled','st-done']};
+  function requestsPanel(kid){
+    var all = reqsFor(kid.id).filter(function(r){return r.status!=='cancelled'});
+    var open = all.filter(function(r){return r.status==='pending'||r.status==='approved'});
+    var monthAgo = Date.now() - 30*864e5;
+    var past = all.filter(function(r){return (r.status==='done'||r.status==='denied') && (r.decidedAt||r.createdAt||0) > monthAgo}).slice(0,5);
+    if(!open.length && !past.length) return '';
+    function item(r){
+      var st = STATUS[r.status] || ['',''];
+      if(r.status==='done' && r.kind!=='chore') st = ['Approved','st-done'];
+      var acts = '';
+      if(ui.unlocked){
+        if(r.status==='pending'){
+          acts = (r.kind==='chore' ? '<button class="mini mini-ok" data-req="' + esc(r.id) + '" data-ract="approve-chore">Approve chore</button>' : '<button class="mini mini-ok" data-req="' + esc(r.id) + '" data-ract="approve-money">Approve…</button>') +
+            '<button class="mini mini-no" data-req="' + esc(r.id) + '" data-ract="deny">Deny</button>';
+        } else if(r.status==='approved'){
+          acts = '<button class="mini mini-ok" data-req="' + esc(r.id) + '" data-ract="pay">Done · pay ' + money(r.amount) + '</button><button class="mini mini-no" data-req="' + esc(r.id) + '" data-ract="deny">Cancel chore</button>';
+        }
+      } else if(r.status==='pending'){
+        acts = '<button class="mini mini-no" data-req="' + esc(r.id) + '" data-ract="cancel">Cancel request</button>';
+      }
+      var when = r.createdAt ? new Date(r.createdAt).toLocaleString('en-US',{month:'short',day:'numeric'}) : '';
+      var meta = [REQ_KINDS[r.kind] || '', r.code, when].filter(Boolean).map(esc).join(' · ');
+      return '<div class="req ' + (r.status==='pending'?'req-open':'') + '"><div class="req-main"><b>' + esc(reqTitle(r)) + '</b>' +
+        (r.note ? '<p>“' + esc(r.note) + '”</p>' : '') + '<small>' + meta + (r.decidedBy && r.status!=='pending' ? ' · ' + esc(r.decidedBy) : '') + '</small></div>' +
+        '<div class="req-side"><span class="st ' + st[1] + '">' + st[0] + '</span>' + (acts ? '<div class="req-acts">' + acts + '</div>' : '') + '</div></div>';
+    }
+    return '<div class="panel" id="requests"><div class="panel-h"><h2>Requests</h2>' + (open.length ? '<span class="count">' + open.length + ' open</span>' : '') + '</div>' +
+      '<div class="reqs">' + open.map(item).join('') + past.map(item).join('') + '</div></div>';
+  }
+
+  function kbar(){ return '<div class="pbar"><div class="wrap pbar-in"><button class="btn btn-pri" data-act="request">🙋 Ask for money or a chore</button></div></div>'; }
+  function pbar(){ return '<div class="pbar"><div class="wrap pbar-in"><button class="btn btn-dep" data-act="deposit">＋ Deposit</button><button class="btn btn-sp" data-act="spend">− Spend</button></div></div>'; }
+
+  async function reqAction(id, act){
+    var r = ui.reqs.filter(function(x){return x.id===id})[0]; if(!r) return;
+    var kname = (kidById(r.kid)||{}).name || '';
+    if(act==='cancel') return save(function(){ return setReq(id,{status:'cancelled', decidedAt:Date.now()}); }, 'Request cancelled');
+    if(act==='deny') return save(function(){ return setReq(id,{status:'denied', decidedBy:ui.who, decidedAt:Date.now()}); }, 'Marked “not this time” for ' + kname);
+    if(act==='approve-chore') return save(function(){ return setReq(id,{status:'approved', decidedBy:ui.who, decidedAt:Date.now()}); }, 'Chore approved. Pay it once ' + kname + ' is done.');
+    if(act==='approve-money'){ var dep = r.kind==='ask'; return txSheet(null, dep?'deposit':'spend', {kid:r.kid, amount:r.amount, cat: dep ? 'Gift' : (SP_CATS.indexOf(r.code)>=0 ? r.code : 'Other'), reason: r.note || r.code || '', req:id, title:'Approve request'}); }
+    if(act==='pay') return txSheet(null, 'deposit', {kid:r.kid, amount:r.amount, cat:'Chores', reason:r.chore==='Other' ? (r.note||'Chore') : r.chore, req:id, title:'Pay for chore'});
+  }
+
+  /* ---------- events ---------- */
+  function bind(){
+    var app = document.getElementById('app');
+    app.querySelectorAll('[data-kid]').forEach(function(b){b.onclick=function(){ui.kid=b.dataset.kid;ui.month=null;ls('kb.kid',ui.kid);render();}});
+    app.querySelectorAll('.hit').forEach(function(r){r.addEventListener('click',function(){ui.month=r.getAttribute('data-month');render();})});
+    app.querySelectorAll('[data-tx]').forEach(function(b){b.onclick=function(){var t=S.tx.filter(function(x){return x.id===b.dataset.tx})[0]; if(t) txSheet(t);}});
+    app.querySelectorAll('[data-req]').forEach(function(b){b.onclick=function(){ reqAction(b.dataset.req, b.dataset.ract); }});
+    app.querySelectorAll('[data-goal]').forEach(function(b){b.onclick=function(){var g=S.goals.filter(function(x){return x.id===b.dataset.goal})[0]; if(g) goalSheet(g);}});
+    app.querySelectorAll('[data-act]').forEach(function(b){b.onclick=function(){
+      var a=b.dataset.act;
+      if(a==='signin') signIn();
+      else if(a==='signout'){ auth.signOut(); toast('Signed out. Back to view-only.'); }
+      else if(a==='deposit') txSheet(null,'deposit');
+      else if(a==='spend') txSheet(null,'spend');
+      else if(a==='add-goal') goalSheet(null);
+      else if(a==='settings') settingsSheet();
+      else if(a==='request') requestSheet();
+      else if(a==='forget'){ ls('kb.fid',null); fid=null; history.replaceState(null,'',location.pathname); location.reload(); }
+      else if(a==='swear'){
+        var kn = kidById(ui.kid).name, kidId = ui.kid, id=uid();
+        save(function(){ return col('tx').doc(id).set({kid:kidId, type:'jar', amount:100, date:todayStr(), cat:'Swear jar', reason:'', by:ui.who, t:Date.now()}); }, '$1 from ' + kn + ' went into the swear jar');
+      }
+      else if(a==='jarback') jarSheet(null, ui.kid);
+      else if(a==='goreq'){ var el=document.getElementById('requests'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); }
+    }});
+  }
+
+  /* ---------- first-time setup (parent) ---------- */
+  function setupView(){
+    if(!ui.user){
+      return '<div class="wrap setup"><h1>Family Bank</h1>' +
+        '<p><b>Kids:</b> open the family link a parent sent you. It has a code on the end, and once you\'ve opened it on this phone, it\'s remembered.</p>' +
+        '<p><b>Parents setting up for the first time:</b> sign in with Google to create your family\'s bank.</p>' +
+        '<div class="actions"><button class="btn btn-pri" data-act="signin" style="flex:none">Sign in with Google</button></div></div>';
+    }
+    return '<div class="wrap setup"><h1>Set up your family bank</h1><p>Signed in as ' + esc(ui.user.email) + '. Only the parent accounts listed here can add or change entries.</p>' +
+      '<form id="setupf" class="panel" novalidate>' +
+      '<div class="row2"><div class="field"><label for="su-me">Your name</label><input class="inp" id="su-me" value="JC"></div>' +
+      '<div class="field"><label for="su-p2">Other parent\'s name</label><input class="inp" id="su-p2" value="Brooke"></div></div>' +
+      '<div class="field"><label for="su-p2e">Other parent\'s Google email</label><input class="inp" id="su-p2e" type="email" autocomplete="off" placeholder="name@gmail.com"></div>' +
+      '<div class="field"><label for="su-kids">Kids (comma separated)</label><input class="inp" id="su-kids" value="Holden, Easton"></div>' +
+      '<div class="field"><label for="su-import">Bring over the old bank (optional)</label><textarea class="inp" id="su-import" placeholder="Paste the contents of family-bank-import.json here"></textarea></div>' +
+      '<p class="err" id="su-err"></p><div class="actions"><button class="btn btn-pri" type="submit" id="su-go">Create family bank</button><button class="btn btn-ghost" type="button" data-act="signout" style="flex:none">Sign out</button></div></form></div>';
+  }
+  function bindSetup(){
+    var f = document.getElementById('setupf'); if(!f) return;
+    f.addEventListener('submit', async function(e){
+      e.preventDefault();
+      var err = document.getElementById('su-err'), go = document.getElementById('su-go');
+      var me = document.getElementById('su-me').value.trim()||'Parent';
+      var p2 = document.getElementById('su-p2').value.trim();
+      var p2e = document.getElementById('su-p2e').value.trim().toLowerCase();
+      var kidNames = document.getElementById('su-kids').value.split(',').map(function(s){return s.trim()}).filter(Boolean);
+      var raw = document.getElementById('su-import').value.trim();
+      if(p2e && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(p2e)){ err.textContent='That email doesn\'t look right.'; return; }
+      if(!kidNames.length){ err.textContent='Add at least one kid.'; return; }
+      var imp = null;
+      if(raw){ try{ imp = JSON.parse(raw); if(!imp || !Array.isArray(imp.tx)) throw 0; }catch(x){ err.textContent='The pasted text isn\'t a valid import file. Paste the whole file.'; return; } }
+      var kids = kidNames.map(function(n){return {id:slug(n), name:n}});
+      var idMap = {};
+      if(imp && Array.isArray(imp.kids)) imp.kids.forEach(function(k){ var m = kids.filter(function(x){return x.name.toLowerCase()===String(k.name).toLowerCase()})[0]; if(m) idMap[k.id]=m.id; });
+      var emails = [myEmail()], names = [me];
+      if(p2e && p2e!==myEmail()){ emails.push(p2e); names.push(p2||'Parent'); }
+      go.disabled = true; go.textContent = 'Creating…';
+      var newFid = uid(12);
+      try{
+        await fs.doc('families/'+newFid).set({kids:kids, parentEmails:emails, parentNames:names, createdAt:Date.now()});
+        fid = newFid;
+        if(imp){
+          var docs = [];
+          imp.tx.forEach(function(t){ var k = idMap[t.kid] || (kids.some(function(x){return x.id===t.kid}) ? t.kid : null); if(!k) return;
+            docs.push(['tx', t.id || uid(), {kid:k, type:t.type, amount:Math.round(+t.amount)||0, date:t.date, cat:t.cat||'Other', reason:t.reason||'', by:t.by||'', t:t.t||Date.now()}]); });
+          (imp.goals||[]).forEach(function(g){ var k = idMap[g.kid] || g.kid; if(!kids.some(function(x){return x.id===k})) return; docs.push(['goals', g.id || uid(), {kid:k, name:g.name, target:Math.round(+g.target)||0}]); });
+          for(var i=0;i<docs.length;i+=400){
+            var batch = fs.batch();
+            docs.slice(i,i+400).forEach(function(d){ batch.set(col(d[0]).doc(String(d[1])), d[2]); });
+            await batch.commit();
+          }
+        }
+        ls('kb.fid', fid); history.replaceState(null,'','#k='+fid);
+        ui.loading = true; subscribe();
+        setTimeout(function(){ settingsSheet(true); }, 400);
+      }catch(x){
+        console.error(x); go.disabled=false; go.textContent='Create family bank';
+        err.textContent = x && x.code==='permission-denied' ? 'The database refused the setup. Check that the security rules were published and your Google email is verified.' : 'Couldn\'t create it. Check your connection and try again.';
+      }
+    });
+  }
+
+  /* ---------- sheets ---------- */
+  function openSheet(title, inner, onBind){
+    var root = document.getElementById('sheet-root');
+    root.innerHTML = '<div class="scrim" id="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-label="' + esc(title) + '"><h2>' + esc(title) + '<button class="x" data-close aria-label="Close">×</button></h2>' + inner + '</div></div>';
+    var scrim = document.getElementById('scrim');
+    scrim.addEventListener('click',function(e){ if(e.target===scrim) closeSheet(); });
+    root.querySelectorAll('[data-close]').forEach(function(b){b.onclick=closeSheet});
+    document.addEventListener('keydown', escClose);
+    onBind && onBind(root);
+    var f = root.querySelector('[autofocus]'); if(f) setTimeout(function(){f.focus()},30);
+  }
+  function escClose(e){ if(e.key==='Escape') closeSheet(); }
+  function closeSheet(){ document.getElementById('sheet-root').innerHTML=''; document.removeEventListener('keydown', escClose); }
+  function segHTML(name, opts, val, cls){ return '<div class="seg" data-seg="' + name + '">' + opts.map(function(o){var v=o[0],l=o[1];return '<button type="button" data-v="' + esc(v) + '" class="' + (v===val?'on ':'') + (cls?cls(v):'') + '">' + esc(l) + '</button>'}).join('') + '</div>'; }
+  function wireSeg(root, name, cb){ var seg=root.querySelector('[data-seg="'+name+'"]'); seg.querySelectorAll('button').forEach(function(b){b.onclick=function(){seg.querySelectorAll('button').forEach(function(x){x.classList.remove('on')});b.classList.add('on');cb(b.dataset.v);}}); }
+  function parentOpts(){ var n=(fam&&fam.parentNames)||[]; if(ui.who && n.indexOf(ui.who)<0) n=n.concat([ui.who]); return n.map(function(p){return [p,p]}); }
+  function setWho(v){ ui.who=v; ui.whoSet=true; ls('kb.who',v); }
+
+  function settingsSheet(fresh){
+    var link = familyLink();
+    var inner = (fresh ? '<div class="notice">Your family bank is ready. Send this link to Holden and Easton.</div><br>' : '') +
+      '<div class="field"><span class="lbl">Family link</span><div class="linkbox" id="fl">' + esc(link) + '</div></div>' +
+      '<p class="hint">Anyone with this link can see the balances and send requests. Only signed-in parents can change money. Treat it like a house key: send it only to family.</p>' +
+      '<div class="actions"><button class="btn btn-pri" type="button" id="copyl">Copy link</button></div>' +
+      '<p class="hint" style="margin-top:14px">On an iPhone: open the link in Safari, tap Share, then Add to Home Screen. It opens like an app.</p>' +
+      '<div class="field"><span class="lbl">Parents who can make changes</span><div class="hint" style="margin:0">' + ((fam&&fam.parentEmails)||[]).map(function(e,i){return esc(((fam.parentNames||[])[i]||'Parent') + ' · ' + e)}).join('<br>') + '</div></div>';
+    openSheet(fresh?'All set':'Settings', inner, function(root){
+      root.querySelector('#copyl').onclick = function(){
+        var done = function(){ toast('Link copied'); };
+        if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(done, function(){ selectText(root.querySelector('#fl')); toast('Press and hold the link to copy it.'); });
+        else { selectText(root.querySelector('#fl')); toast('Press and hold the link to copy it.'); }
+      };
+    });
+  }
+  function selectText(el){ try{ var r=document.createRange(); r.selectNodeContents(el); var s=getSelection(); s.removeAllRanges(); s.addRange(r);}catch(e){} }
+
+  function requestSheet(){
+    var st = {kid: ui.kid, kind:'use', code:null, chore:null};
+    function codeChips(){ return (st.kind==='chore'?CHORES:SP_CATS).map(function(c){ var on = st.kind==='chore' ? c===st.chore : c===st.code; return '<button type="button" data-code="' + esc(c) + '" class="' + (on?'on':'') + '">' + esc(c) + '</button>'; }).join(''); }
+    function codeLabel(){ return st.kind==='chore' ? 'Which chore' : (st.kind==='ask' ? 'What it\'s for' : 'What you want to buy'); }
+    function amtLabel(){ return st.kind==='chore' ? 'What you\'d like to earn' : 'How much'; }
+    var inner = '<form id="rf" novalidate>' +
+      '<div class="field"><span class="lbl">Who\'s asking</span>' + segHTML('rkid', S.kids.map(function(k){return [k.id,k.name]}), st.kid) + '</div>' +
+      '<div class="field"><span class="lbl">I want to</span>' + segHTML('rkind', [['use','Use my money'],['ask','Ask for money'],['chore','Do a chore']], st.kind) + '</div>' +
+      '<p class="hint" id="r-hint"></p>' +
+      '<div class="field"><span class="lbl" id="r-code-l">' + codeLabel() + '</span><div class="chips" id="r-codes">' + codeChips() + '</div></div>' +
+      '<div class="field"><label for="r-amount" id="r-amt-l">' + amtLabel() + '</label><input class="inp amount num" id="r-amount" inputmode="decimal" placeholder="$0.00"></div>' +
+      '<div class="field"><label for="r-note">Tell your parents why</label><input class="inp" id="r-note" maxlength="120" placeholder="e.g. New grip tape for my board"></div>' +
+      '<p class="err" id="r-err"></p><div class="actions"><button class="btn btn-pri" type="submit">Send request</button></div></form>';
+    openSheet('Make a request', inner, function(root){
+      function hint(){ var b = balance(st.kid), n = kidById(st.kid).name;
+        root.querySelector('#r-hint').textContent = st.kind==='use' ? n + ' has ' + money(b) + ' in the bank. A parent approves before it\'s taken out.' : st.kind==='ask' ? 'A parent decides whether to add this to ' + n + '\'s bank.' : 'Once a parent approves, do the chore. You get paid when it\'s done.'; }
+      function wireCodes(){ root.querySelectorAll('[data-code]').forEach(function(b){ b.onclick=function(){ if(st.kind==='chore') st.chore=b.dataset.code; else st.code=b.dataset.code; root.querySelectorAll('[data-code]').forEach(function(x){x.classList.toggle('on',x===b)}); }; }); }
+      wireSeg(root,'rkid',function(v){st.kid=v;hint();});
+      wireSeg(root,'rkind',function(v){ st.kind=v; root.querySelector('#r-codes').innerHTML=codeChips(); root.querySelector('#r-code-l').textContent=codeLabel(); root.querySelector('#r-amt-l').textContent=amtLabel(); wireCodes(); hint(); });
+      wireCodes(); hint();
+      root.querySelector('#rf').addEventListener('submit', async function(e){
+        e.preventDefault();
+        var err = root.querySelector('#r-err');
+        var cents = Math.round(parseFloat(root.querySelector('#r-amount').value.replace(/[^0-9.]/g,''))*100);
+        var note = root.querySelector('#r-note').value.trim();
+        if(st.kind==='chore' ? !st.chore : !st.code){ err.textContent = st.kind==='chore' ? 'Pick a chore.' : 'Pick a reason.'; return; }
+        if(!cents || cents<=0){ err.textContent='Enter an amount greater than $0.'; return; }
+        if(cents>100000){ err.textContent='That\'s more than $1,000. Talk to a parent instead.'; return; }
+        if(st.kind==='chore' && st.chore==='Other' && !note){ err.textContent='Describe the chore in the note.'; return; }
+        var btn = root.querySelector('button[type=submit]'); btn.disabled = true; btn.textContent = 'Sending…';
+        var doc = {kid:st.kid, kind:st.kind, amount:cents, note:note, status:'pending', createdAt:Date.now(), code:st.kind==='chore'?'':st.code, chore:st.kind==='chore'?st.chore:''};
+        try{
+          await col('requests').doc(uid()).set(doc);
+          closeSheet(); ui.kid = st.kid; ls('kb.kid',ui.kid); render(); toast('Request sent. A parent will see it on your bank.');
+        }catch(ex){ console.error(ex); btn.disabled=false; btn.textContent='Send request'; err.textContent='Couldn\'t send it. Check your internet and try again.'; }
+      });
+    });
+  }
+
+  function jarSheet(existing, kidId){
+    var kid = kidById(existing ? existing.kid : kidId);
+    var isOut = !existing || existing.type==='jarout';
+    var jar = jarBalance(kid.id);
+    var max = jar + (existing && existing.type==='jarout' ? existing.amount : 0);
+    var st = {amount: existing ? existing.amount : jar, date: existing ? existing.date : todayStr(), by: existing ? (existing.by||ui.who) : ui.who};
+    var title = !existing ? 'Move swear jar money' : (isOut ? 'Edit jar transfer' : 'Swear jar entry');
+    var inner = '<form id="jf" novalidate>';
+    if(isOut){
+      inner += '<p class="hint">' + esc(kid.name) + '\'s jar has ' + money(jar) + '. The amount moves back into ' + esc(kid.name) + '\'s allowance balance.</p>' +
+        '<div class="field"><label for="j-amount">Amount to move back</label><input class="inp amount num" id="j-amount" inputmode="decimal" value="$' + (st.amount/100).toFixed(2) + '" autofocus></div>' +
+        '<div class="row2"><div class="field"><label for="j-date">Date</label><input class="inp" type="date" id="j-date" value="' + st.date + '"></div>' +
+        '<div class="field"><span class="lbl">Entered by</span>' + segHTML('jby', parentOpts(), st.by) + '</div></div>';
+    } else {
+      inner += '<p class="hint">$1 went from ' + esc(kid.name) + '\'s allowance into the swear jar on ' + shortDate(existing.date) + (existing.by ? ', entered by ' + esc(existing.by) : '') + '. Delete it if it was a mis-tap; the $1 goes back to the allowance.</p>';
+    }
+    inner += '<p class="err" id="j-err"></p><div class="actions">' +
+      (isOut ? '<button class="btn btn-dep" type="submit">' + (existing?'Save changes':'Move to allowance') + '</button>' : '') +
+      (existing ? '<button class="btn btn-danger" type="button" id="j-del"' + (isOut?' style="flex:none"':'') + '>Delete</button>' : '') +
+      '</div><div id="j-confirm"></div></form>';
+    openSheet(title, inner, function(root){
+      if(isOut){
+        wireSeg(root,'jby',function(v){st.by=v;setWho(v);});
+        root.querySelector('#jf').addEventListener('submit', function(e){
+          e.preventDefault();
+          var err = root.querySelector('#j-err');
+          var cents = Math.round(parseFloat(root.querySelector('#j-amount').value.replace(/[^0-9.]/g,''))*100);
+          var date = root.querySelector('#j-date').value;
+          if(!cents || cents<=0){ err.textContent='Enter an amount greater than $0.'; return; }
+          if(cents>max){ err.textContent='The jar only has ' + money(max) + '.'; return; }
+          if(!/^\d{4}-\d{2}-\d{2}$/.test(date)){ err.textContent='Pick a date.'; return; }
+          var id = existing?existing.id:uid();
+          var rec = {kid:kid.id, type:'jarout', amount:cents, date:date, cat:'Swear jar', reason:'', by:st.by, t: existing?existing.t:Date.now()};
+          closeSheet();
+          save(function(){ return col('tx').doc(id).set(rec); }, existing ? 'Transfer updated' : 'Moved ' + money(cents) + ' back to ' + kid.name + '\'s allowance');
+        });
+      }
+      var del = root.querySelector('#j-del');
+      if(del) del.onclick = function(){
+        var err = root.querySelector('#j-err');
+        if(existing.type==='jar' && jar - existing.amount < 0){ err.textContent='That dollar was already moved back. Delete or lower the transfer first.'; return; }
+        root.querySelector('#j-confirm').innerHTML = '<div class="confirm">Delete this ' + money(existing.amount) + ' swear jar entry?<div class="actions"><button type="button" class="btn btn-sp" id="j-yes">Delete entry</button><button type="button" class="btn btn-ghost" id="j-no">Keep it</button></div></div>';
+        root.querySelector('#j-no').onclick=function(){root.querySelector('#j-confirm').innerHTML='';};
+        root.querySelector('#j-yes').onclick=function(){ closeSheet(); save(function(){ return col('tx').doc(existing.id).delete(); }, 'Entry deleted'); };
+      };
+    });
+  }
+
+  function txSheet(existing, type, preset){
+    if(existing && isMove(existing)) return jarSheet(existing);
+    var st = existing ? {type:existing.type, kid:existing.kid, amount:(existing.amount/100).toFixed(2), date:existing.date, cat:existing.cat, reason:existing.reason, by:existing.by||ui.who}
+                      : {type:type||'deposit', kid:(preset&&preset.kid)||ui.kid, amount:(preset&&preset.amount)?(preset.amount/100).toFixed(2):'', date:todayStr(), cat:(preset&&preset.cat)||null, reason:(preset&&preset.reason)||'', by:ui.who};
+    var reqId = preset && preset.req;
+    function cats(){ return st.type==='deposit'?DEP_CATS:SP_CATS; }
+    function chipsHTML(){ return cats().map(function(c){return '<button type="button" data-cat="' + esc(c) + '" class="' + (c===st.cat?'on':'') + '">' + esc(c) + '</button>'}).join(''); }
+    var inner = '<form id="txf" novalidate>' +
+      '<div class="field">' + segHTML('type', [['deposit','Deposit'],['spend','Spend']], st.type, function(v){return v==='deposit'?'dep':'sp'}) + '</div>' +
+      '<div class="field"><span class="lbl">Whose bank</span>' + segHTML('kid', S.kids.map(function(k){return [k.id,k.name]}), st.kid) + '</div>' +
+      '<div class="field"><label for="tx-amount">Amount</label><input class="inp amount num" id="tx-amount" inputmode="decimal" placeholder="$0.00" value="' + (st.amount?('$'+st.amount):'') + '" autofocus></div>' +
+      '<div class="field"><label for="tx-reason">Reason</label><input class="inp" id="tx-reason" maxlength="80" placeholder="' + (st.type==='deposit'?'e.g. Mowed the front yard':'e.g. Fortnite V-Bucks') + '" value="' + esc(st.reason) + '"></div>' +
+      '<div class="field"><span class="lbl">Category</span><div class="chips" id="tx-cats">' + chipsHTML() + '</div></div>' +
+      '<div class="row2"><div class="field"><label for="tx-date">Date</label><input class="inp" type="date" id="tx-date" value="' + st.date + '"></div>' +
+      '<div class="field"><span class="lbl">Entered by</span>' + segHTML('by', parentOpts(), st.by) + '</div></div>' +
+      '<p class="err" id="tx-err"></p>' +
+      '<div class="actions"><button class="btn ' + (st.type==='deposit'?'btn-dep':'btn-sp') + '" id="tx-save" type="submit">' + (existing?'Save changes':(st.type==='deposit'?'Add deposit':'Add spend')) + '</button>' +
+      (existing?'<button class="btn btn-danger" type="button" id="tx-del" style="flex:none">Delete</button>':'') + '</div><div id="tx-confirm"></div></form>';
+    openSheet(existing?'Edit entry':((preset&&preset.title)||'New entry'), inner, function(root){
+      function syncType(){ var b=root.querySelector('#tx-save'); b.className='btn '+(st.type==='deposit'?'btn-dep':'btn-sp'); if(!existing) b.textContent=st.type==='deposit'?'Add deposit':'Add spend'; if(cats().indexOf(st.cat)<0) st.cat=null; root.querySelector('#tx-cats').innerHTML=chipsHTML(); wireCats(); root.querySelector('#tx-reason').placeholder = st.type==='deposit'?'e.g. Mowed the front yard':'e.g. Fortnite V-Bucks'; }
+      function wireCats(){ root.querySelectorAll('[data-cat]').forEach(function(b){b.onclick=function(){st.cat=b.dataset.cat;root.querySelectorAll('[data-cat]').forEach(function(x){x.classList.toggle('on',x===b)});}}); }
+      wireSeg(root,'type',function(v){st.type=v;syncType();});
+      wireSeg(root,'kid',function(v){st.kid=v;});
+      wireSeg(root,'by',function(v){st.by=v;setWho(v);});
+      wireCats();
+      root.querySelector('#txf').addEventListener('submit', async function(e){
+        e.preventDefault();
+        var cents = Math.round(parseFloat(root.querySelector('#tx-amount').value.replace(/[^0-9.]/g,''))*100);
+        var date = root.querySelector('#tx-date').value, reason = root.querySelector('#tx-reason').value.trim(), err = root.querySelector('#tx-err');
+        if(!cents || cents<=0){ err.textContent='Enter an amount greater than $0.'; return; }
+        if(!/^\d{4}-\d{2}-\d{2}$/.test(date)){ err.textContent='Pick a date.'; return; }
+        if(!st.cat){ err.textContent='Pick a category.'; return; }
+        var id = existing?existing.id:uid();
+        var rec = {kid:st.kid, type:st.type, amount:cents, date:date, cat:st.cat, reason:reason, by:st.by, t: existing?existing.t:Date.now()};
+        var kname = kidById(st.kid).name;
+        closeSheet();
+        var ok = await save(function(){
+          if(!reqId) return col('tx').doc(id).set(rec);
+          var b = fs.batch();
+          b.set(col('tx').doc(id), rec);
+          b.update(col('requests').doc(reqId), {status:'done', decidedBy:st.by, decidedAt:Date.now(), paid:cents});
+          return b.commit();
+        }, existing ? 'Entry updated' : (st.type==='deposit' ? 'Deposited ' + money(cents) + ' to ' + kname : 'Spent ' + money(cents) + ' from ' + kname));
+      });
+      var del = root.querySelector('#tx-del');
+      if(del) del.onclick = function(){
+        root.querySelector('#tx-confirm').innerHTML = '<div class="confirm">Delete this ' + money(existing.amount) + ' entry? The balance will be recalculated.<div class="actions"><button type="button" class="btn btn-sp" id="tx-del-yes">Delete entry</button><button type="button" class="btn btn-ghost" id="tx-del-no">Keep it</button></div></div>';
+        root.querySelector('#tx-del-no').onclick=function(){root.querySelector('#tx-confirm').innerHTML='';};
+        root.querySelector('#tx-del-yes').onclick=function(){ closeSheet(); save(function(){ return col('tx').doc(existing.id).delete(); }, 'Entry deleted'); };
+      };
+    });
+  }
+
+  function goalSheet(existing){
+    var st = existing ? {kid:existing.kid, name:existing.name, target:(existing.target/100).toFixed(2)} : {kid:ui.kid, name:'', target:''};
+    var inner = '<form id="gf" novalidate>' +
+      '<div class="field"><span class="lbl">Whose goal</span>' + segHTML('gkid', S.kids.map(function(k){return [k.id,k.name]}), st.kid) + '</div>' +
+      '<div class="field"><label for="g-name">Saving for</label><input class="inp" id="g-name" maxlength="50" placeholder="e.g. New skate deck" value="' + esc(st.name) + '" autofocus></div>' +
+      '<div class="field"><label for="g-target">Goal amount</label><input class="inp amount num" id="g-target" inputmode="decimal" placeholder="$0.00" value="' + (st.target?('$'+st.target):'') + '"></div>' +
+      '<p class="err" id="g-err"></p><div class="actions"><button class="btn btn-pri" type="submit">' + (existing?'Save goal':'Add goal') + '</button>' + (existing?'<button class="btn btn-danger" type="button" id="g-del" style="flex:none">Remove</button>':'') + '</div><div id="g-confirm"></div></form>';
+    openSheet(existing?'Edit goal':'New savings goal', inner, function(root){
+      wireSeg(root,'gkid',function(v){st.kid=v;});
+      root.querySelector('#gf').addEventListener('submit', function(e){
+        e.preventDefault();
+        var name = root.querySelector('#g-name').value.trim();
+        var cents = Math.round(parseFloat(root.querySelector('#g-target').value.replace(/[^0-9.]/g,''))*100);
+        var err = root.querySelector('#g-err');
+        if(!name){ err.textContent='Name the goal.'; return; }
+        if(!cents || cents<=0){ err.textContent='Enter a goal amount greater than $0.'; return; }
+        var id = existing?existing.id:uid();
+        closeSheet();
+        save(function(){ return col('goals').doc(id).set({kid:st.kid, name:name, target:cents}); }, existing?'Goal updated':'Goal added');
+      });
+      var del = root.querySelector('#g-del');
+      if(del) del.onclick=function(){
+        root.querySelector('#g-confirm').innerHTML='<div class="confirm">Remove the "' + esc(existing.name) + '" goal? Money in the bank stays put.<div class="actions"><button type="button" class="btn btn-sp" id="g-yes">Remove goal</button><button type="button" class="btn btn-ghost" id="g-no">Keep it</button></div></div>';
+        root.querySelector('#g-no').onclick=function(){root.querySelector('#g-confirm').innerHTML='';};
+        root.querySelector('#g-yes').onclick=function(){ closeSheet(); save(function(){ return col('goals').doc(existing.id).delete(); }, 'Goal removed'); };
+      };
+    });
+  }
+
+  boot();
+})();
+</script>
+</body>
+</html>

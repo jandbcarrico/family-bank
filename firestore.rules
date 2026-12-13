@@ -1,0 +1,54 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function fam(fid) { return get(/databases/$(database)/documents/families/$(fid)).data; }
+    function isParent(fid) {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.lower() in fam(fid).parentEmails;
+    }
+
+    match /families/{fid} {
+      // Readable only by someone who already knows the family's secret code; nobody can list families.
+      allow get: if true;
+      allow list: if false;
+      allow create: if request.auth != null
+        && request.auth.token.email_verified == true
+        && request.resource.data.parentEmails is list
+        && request.resource.data.parentEmails.size() >= 1
+        && request.resource.data.parentEmails.size() <= 4
+        && request.resource.data.parentEmails[0] == request.auth.token.email.lower();
+      allow update, delete: if isParent(fid);
+
+      match /tx/{id} {
+        allow read: if true;
+        allow write: if isParent(fid);
+      }
+      match /goals/{id} {
+        allow read: if true;
+        allow write: if isParent(fid);
+      }
+      match /requests/{id} {
+        allow read: if true;
+        // Kids can send a request (no sign-in) but it must be a sane, pending request.
+        allow create: if exists(/databases/$(database)/documents/families/$(fid))
+          && request.resource.data.keys().hasOnly(['kid','kind','amount','note','status','createdAt','code','chore'])
+          && request.resource.data.status == 'pending'
+          && request.resource.data.kind in ['use','ask','chore']
+          && request.resource.data.amount is int
+          && request.resource.data.amount > 0
+          && request.resource.data.amount <= 100000
+          && request.resource.data.kid is string
+          && request.resource.data.kid.size() < 40
+          && request.resource.data.note is string
+          && request.resource.data.note.size() <= 120;
+        // Parents decide; kids can only cancel their own pending request.
+        allow update: if isParent(fid)
+          || (resource.data.status == 'pending'
+              && request.resource.data.status == 'cancelled'
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','decidedAt']));
+        allow delete: if isParent(fid);
+      }
+    }
+  }
+}
